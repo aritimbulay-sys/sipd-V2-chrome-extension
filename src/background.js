@@ -171,7 +171,7 @@ function pushToServer(record) {
 function saveCapture(record) {
   return DB.findByHash(record.hash).then(function (existing) {
     if (existing) {
-      return DB.touch(existing.id, record.ts).then(function () { return { skipped: true }; });
+      return DB.touch(existing.id, record.ts, record.tahunAnggaran).then(function () { return { skipped: true }; });
     }
     return DB.add(record).then(function (id) {
       record.id = id;

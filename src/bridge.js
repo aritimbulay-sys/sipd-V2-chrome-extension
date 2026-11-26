@@ -4,18 +4,26 @@
   if (window.__SIPD_BRIDGE__) return;
   window.__SIPD_BRIDGE__ = true;
 
-  function detectTahunAnggaran() {
-    var found = null;
-
-    // 1. URL params
+  function extractYearFromUrl(urlStr) {
+    if (!urlStr) return null;
     try {
-      var u = new URL(location.href);
+      var u = new URL(urlStr, location.href);
       var keys = ['tahun', 'ta', 'year', 'thn', 'tahun_anggaran', 'tahunAnggaran', 'ta_anggaran'];
       for (var i = 0; i < keys.length; i++) {
         var v = u.searchParams.get(keys[i]);
-        if (v && /^\d{4}$/.test(String(v).trim())) { found = String(v).trim(); break; }
+        if (v && /^20\d{2}$/.test(String(v).trim())) return String(v).trim();
       }
+      var pm = u.pathname.match(/\/(?:tahun|ta|year)\/(20\d{2})(?:\/|$)/i);
+      if (pm) return pm[1];
     } catch (e) { /* abaikan */ }
+    return null;
+  }
+
+  function detectTahunAnggaran(sourceUrl) {
+    var found = null;
+
+    // 1. URL params (API URL dulu, lalu URL halaman)
+    found = extractYearFromUrl(sourceUrl) || extractYearFromUrl(location.href);
     if (found) { saveLastYear(found); return found; }
 
     // 2. Native select
@@ -25,19 +33,23 @@
         var sel = selects[s];
         var idx = sel.selectedIndex;
         if (idx >= 0 && sel.options && sel.options[idx]) {
-          var txt = String(sel.options[idx].textContent || sel.options[idx].value || '').trim();
-          if (/^\d{4}$/.test(txt)) { found = txt; break; }
+          var txt = String(sel.options[idx].textContent || sel.options[idx].value || '').replace(/\s+/g, ' ').trim();
+          var sm = txt.match(/^(?:tahun(?:\s+anggaran)?\s*:?\s*)?(20\d{2})$/i);
+          if (sm) { found = sm[1]; break; }
         }
       }
     } catch (e) { /* abaikan */ }
     if (found) { saveLastYear(found); return found; }
 
-    // 3. Combobox / selected value text
+    // 3. Tombol / dropdown / combobox di header atau UI SIPD (mis. "TAHUN 2026")
     try {
-      var nodes = document.querySelectorAll('[role="combobox"], [aria-haspopup="listbox"], .ant-select-selection-item, .mat-select-value-text, .p-dropdown-label, .el-select .el-input__inner, .ng-value-label');
+      var nodes = document.querySelectorAll(
+        'header button, header [role="button"], nav button, [role="combobox"], [aria-haspopup="listbox"], [aria-haspopup="menu"], .ant-select-selection-item, .mat-select-value-text, .p-dropdown-label, .el-select .el-input__inner, .ng-value-label'
+      );
       for (var n = 0; n < nodes.length; n++) {
-        var t = String(nodes[n].textContent || nodes[n].value || '').trim();
-        if (/^\d{4}$/.test(t)) { found = t; break; }
+        var t = String(nodes[n].textContent || nodes[n].value || '').replace(/\s+/g, ' ').trim();
+        var nm = t.match(/^(?:tahun(?:\s+anggaran)?\s*:?\s*)(20\d{2})$/i) || t.match(/^(20\d{2})$/);
+        if (nm) { found = nm[1]; break; }
       }
     } catch (e) { /* abaikan */ }
     if (found) { saveLastYear(found); return found; }
@@ -46,24 +58,27 @@
     try {
       var els = document.querySelectorAll('[class*="tahun"], [class*="year"], [id*="tahun"], [id*="year"]');
       for (var e = 0; e < els.length; e++) {
-        var et = String(els[e].textContent || '').trim();
-        var em = et.match(/(20\d{2})/);
+        var et = String(els[e].textContent || '').replace(/\s+/g, ' ').trim();
+        var em = et.match(/\b(20\d{2})\b/);
         if (em) { found = em[1]; break; }
       }
     } catch (e) { /* abaikan */ }
     if (found) { saveLastYear(found); return found; }
 
-    // 5. Text regex
+    // 5. Text regex pada halaman (termasuk "TAHUN\n2026" di header SIPD)
     try {
       var body = document.body ? (document.body.innerText || '') : '';
       var m = body.match(/tahun\s*anggaran[^0-9]{0,30}(20\d{2})/i);
       if (m) found = m[1];
       if (!found) {
+        m = body.match(/\btahun\s*:?\s*(20\d{2})\b/i);
+        if (m) found = m[1];
+      }
+      if (!found) {
         m = body.match(/\bta\.?\s*:?\s*(20\d{2})\b/i);
         if (m) found = m[1];
       }
       if (!found) {
-        // cari tahun yang paling sering muncul di rentang 2020-2035
         var counts = {};
         var re = /\b(20[2-3]\d)\b/g;
         var mm;
@@ -81,7 +96,6 @@
 
     // 6. Fallback: tahun terakhir yang tersimpan
     try {
-      // synchronous not available; use cached global
       if (window.__SIPD_LAST_YEAR__) return window.__SIPD_LAST_YEAR__;
     } catch (e) { /* abaikan */ }
 
@@ -89,6 +103,7 @@
   }
 
   function saveLastYear(y) {
+    if (!y || window.__SIPD_LAST_YEAR__ === y) return;
     try { window.__SIPD_LAST_YEAR__ = y; } catch (e) { /* abaikan */ }
     try {
       chrome.storage.local.set({ sipdLastYear: y }, function () { void chrome.runtime.lastError; });
@@ -131,7 +146,7 @@
         method: data.method,
         body: data.body,
         at: data.at,
-        tahunAnggaran: detectTahunAnggaran()
+        tahunAnggaran: detectTahunAnggaran(data.url)
       });
     }
   }, false);
@@ -404,6 +419,7 @@
       try { sessionStorage.removeItem('sipd_baris_redirected'); } catch (e) { /* abaikan */ }
     }
     ensureMaxPageSize();
+    if (IS_TOP) detectTahunAnggaran();
   }, 1000);
   try {
     var mo = new MutationObserver(function () { ensureMaxPageSize(); });

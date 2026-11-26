@@ -46,17 +46,20 @@
 
   function getState() {
     return new Promise(function (resolve) {
-      chrome.storage.local.get({ selisihState: {} }, function (items) {
-        resolve((items && items.selisihState) || {});
+      chrome.storage.local.get({ selisihState: {}, sipdLastYear: '' }, function (items) {
+        resolve({
+          selisihState: (items && items.selisihState) || {},
+          sipdLastYear: (items && items.sipdLastYear) || ''
+        });
       });
     });
   }
 
-  function render(captures, report, stag) {
+  function render(captures, report, stag, tahun) {
     var now = new Date();
     var stamp = now.toLocaleString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     var title = document.getElementById('title');
-    title.textContent = 'Laporan Progres Input Rincian Belanja pada Aplikasi SIPD Tahun Anggaran ' + (report.tahun || '-') + ' (Update : ' + stamp + ' WIB)';
+    title.textContent = 'Laporan Progres Input Rincian Belanja pada Aplikasi SIPD Tahun Anggaran ' + (tahun || '-') + ' (Update : ' + stamp + ' WIB)';
     document.title = title.textContent;
 
     var opdData = report.rows.slice(1, report.rows.length - 1);
@@ -129,17 +132,19 @@
   function tick() {
     return Promise.all([DB.all(), getState()]).then(function (vals) {
       var all = vals[0] || [];
-      var state = vals[1];
+      var stored = vals[1] || {};
+      var state = stored.selisihState || {};
       var captures = all.slice().sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
       var report = E.build3ColumnReport(captures);
+      var tahun = report.tahun || stored.sipdLastYear || '';
       var stag = stagnanMap(report, state);
-      var key = signature(captures) + '#' + Object.keys(stag).sort().join('|');
+      var key = signature(captures) + '#' + tahun + '#' + Object.keys(stag).sort().join('|');
       if (key === lastSig) {
         live.textContent = 'Live · dicek ' + new Date().toLocaleTimeString('id-ID');
         return;
       }
       lastSig = key;
-      render(captures, report, stag);
+      render(captures, report, stag, tahun);
       live.textContent = 'Live · diperbarui ' + new Date().toLocaleTimeString('id-ID');
     }).catch(function (e) {
       wrap.innerHTML = '<div class="empty">Gagal memuat data: ' +

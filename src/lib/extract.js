@@ -483,6 +483,12 @@
     return v === null || v === undefined ? '' : v;
   }
 
+  function stripSkpdCode(name) {
+    var s = text(name);
+    var cleaned = s.replace(/^\d+(?:\.\d+)+\s*[-–—:]?\s*/, '').trim();
+    return cleaned || s;
+  }
+
   function isUnitSkpdRow(r, role, columns) {
     if (!r || typeof r !== 'object') return false;
 
@@ -540,8 +546,18 @@
     var taCount = {};
 
     source.forEach(function (cap) {
-      if (cap.tahunAnggaran) {
-        taCount[cap.tahunAnggaran] = (taCount[cap.tahunAnggaran] || 0) + 1;
+      var capYear = cap.tahunAnggaran && /^20\d{2}$/.test(String(cap.tahunAnggaran).trim())
+        ? String(cap.tahunAnggaran).trim()
+        : '';
+      if (!capYear && cap.url) {
+        try {
+          var mUrl = String(cap.url).match(/[?&](?:tahun|ta|year|thn|tahun_anggaran|tahunAnggaran|ta_anggaran)=(20\d{2})(?:&|$)/i)
+            || String(cap.url).match(/\/(?:tahun|ta|year)\/(20\d{2})(?:\/|$)/i);
+          if (mUrl) capYear = mUrl[1];
+        } catch (e) { /* abaikan */ }
+      }
+      if (capYear) {
+        taCount[capYear] = (taCount[capYear] || 0) + 1;
       }
       var columns = cap.columns || [];
       var recs = cap.rows || [];
@@ -556,6 +572,8 @@
 
         // Lewati baris yang merupakan unit SKPD (anak) atau breakdown SKPD
         if (isUnitSkpdRow(r, role, columns)) return;
+
+        nad = stripSkpdCode(nad);
 
         var key = nad.toLowerCase().replace(/\s+/g, ' ');
         if (seen[key]) return;
@@ -618,7 +636,6 @@
         if (!tahun || yearCount[y] > yearCount[tahun]) tahun = y;
       });
     }
-    if (!tahun) tahun = '2027';
     return { columns: HEADER.slice(), rows: rows, fill: fill, pctCols: [5], tahun: tahun };
   };
 

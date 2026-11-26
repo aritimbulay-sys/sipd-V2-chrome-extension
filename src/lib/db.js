@@ -78,7 +78,7 @@
     });
   };
 
-  DB.touch = function (id, ts) {
+  DB.touch = function (id, ts, tahunAnggaran) {
     return open().then(function (db) {
       return new Promise(function (resolve, reject) {
         var t = db.transaction(STORE, 'readwrite');
@@ -88,6 +88,7 @@
           var rec = req.result;
           if (rec) {
             rec.ts = ts;
+            if (tahunAnggaran) rec.tahunAnggaran = tahunAnggaran;
             store.put(rec);
           }
         };
